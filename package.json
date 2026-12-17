@@ -1,6 +1,6 @@
 {
   "name": "react-router-lazy-page",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "React.lazy alternative for pages with data fetching",
   "author": "Evgeny Petrov <jeysonep@gmail.com>",
   "license": "MIT",
@@ -8,12 +8,12 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/LeMarck/lazy-component.git"
+    "url": "git+https://github.com/LeMarck/react-router-lazy-page.git"
   },
   "bugs": {
-    "url": "https://github.com/LeMarck/lazy-component/issues"
+    "url": "https://github.com/LeMarck/react-router-lazy-page/issues"
   },
-  "homepage": "https://github.com/LeMarck/lazy-component",
+  "homepage": "https://github.com/LeMarck/react-router-lazy-page",
   "keywords": [
     "react",
     "react-router",

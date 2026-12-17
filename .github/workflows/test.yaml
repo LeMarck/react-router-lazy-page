@@ -10,6 +10,9 @@ jobs:
   test:
 
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        react: [17, 18, 19]
 
     steps:
     - uses: actions/checkout@v4
@@ -17,6 +20,14 @@ jobs:
       with:
         node-version: "node"
     - run: npm ci
+    - name: Install matching React and testing dependencies
+      if: matrix.react != 17
+      run: |
+        npm install -D react@${{ matrix.react }} react-dom@${{ matrix.react }} \
+          @types/react@${{ matrix.react }} @types/react-dom@${{ matrix.react }} \
+          @testing-library/react@16 @testing-library/dom@10
     - run: npm run lint
+    - run: npm run build
     - run: npm test
     - uses: coverallsapp/github-action@v2
+      if: matrix.react == 17

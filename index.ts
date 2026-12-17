@@ -1,82 +1,75 @@
 import { LocationDescriptor, Location, LocationState } from 'history';
-import { ComponentType, createElement, memo } from 'react';
+import { ComponentType, createElement, lazy, memo } from 'react';
 import { Redirect, useLocation, useParams } from 'react-router';
 
-export type GetInitPropsContext<
+export type GetInitialPropsContext<
   Params extends Record<string, string>,
   State extends LocationState = LocationState,
 > = Location<State> & {
   params: Params;
 };
 
-export type GetInitPropsResult<Props> =
+export type GetInitialPropsResult<Props> =
   | { props: Props }
   | { redirect: LocationDescriptor };
 
+/** @deprecated Use GetInitialPropsContext. */
+export type GetInitPropsContext<
+  Params extends Record<string, string>,
+  State extends LocationState = LocationState,
+> = GetInitialPropsContext<Params, State>;
+
+/** @deprecated Use GetInitialPropsResult. */
+export type GetInitPropsResult<Props> = GetInitialPropsResult<Props>;
+
 export type GetInitialProps<
-  Props extends Record<string, unknown>,
+  Props extends object,
   Params extends Record<string, string>,
 > = <State>(
-  ctx: GetInitPropsContext<Params, State>,
-) => Promise<GetInitPropsResult<Props>>;
+  ctx: GetInitialPropsContext<Params, State>,
+) => Promise<GetInitialPropsResult<Props>>;
 
-export interface ILazyPage<
-  Props extends Record<string, unknown>,
+export type ILazyPage<
+  Props extends object,
   Params extends Record<string, string>,
-> {
-  default: ComponentType<Props>;
-  getInitialProps?: GetInitialProps<Props, Params>;
-}
-
-type LazyPageState<Props extends Record<string, unknown>> =
-  | { state: 'LOADING' }
-  | { state: 'ERROR'; error: unknown }
-  | ({
-      state: 'SUCCESS';
-      Component: ComponentType<Props>;
-    } & GetInitPropsResult<Props>);
+> = { default: ComponentType<Props> } & (Record<never, never> extends Props
+  ? { getInitialProps?: GetInitialProps<Props, Params> }
+  : { getInitialProps: GetInitialProps<Props, Params> });
 
 export function lazyPage<
-  Props extends Record<string, unknown>,
+  Props extends object,
   Params extends Record<string, string>,
 >(factory: () => Promise<ILazyPage<Props, Params>>): ComponentType {
-  const stack: Array<LazyPageState<Props>> = [];
+  // Suspense can discard an uncommitted render and retry it from scratch.
+  const pages = new WeakMap<Location, Map<string, ComponentType>>();
 
-  return memo(function Page(): JSX.Element {
-    const params = useParams<Params>() as Params;
+  return memo(function Page() {
+    const params = useParams<Params>();
     const location = useLocation();
-    const state = stack.pop() || { state: 'LOADING' };
-
-    window.history.replaceState(undefined, document.title);
-
-    if (state.state === 'LOADING') {
-      throw (async function loading(): Promise<void> {
-        try {
-          const { default: Component, getInitialProps } = await factory();
-          const props = getInitialProps
-            ? await getInitialProps({ params, ...location })
-            : { props: {} };
-
-          stack.push({
-            state: 'SUCCESS',
-            Component,
-            ...(props as GetInitPropsResult<Props>),
-          });
-        } catch (error: unknown) {
-          const nextState: LazyPageState<Props> = {
-            state: 'ERROR',
-            error,
-          };
-          stack.push(nextState, nextState);
-        }
-      })();
+    let routes = pages.get(location);
+    if (!routes) {
+      routes = new Map();
+      pages.set(location, routes);
     }
-    if (state.state === 'ERROR') {
-      throw state.error;
+
+    const key = JSON.stringify(params);
+    let RoutePage = routes.get(key);
+    if (!RoutePage) {
+      RoutePage = lazy(async () => {
+        const { default: Component, getInitialProps } = await factory();
+        const result = getInitialProps
+          ? await getInitialProps({ ...location, params })
+          : { props: {} as Props };
+
+        return {
+          default: () =>
+            'redirect' in result
+              ? createElement(Redirect, { to: result.redirect })
+              : createElement(Component, result.props),
+        };
+      });
+      routes.set(key, RoutePage);
     }
-    if ('redirect' in state) {
-      return createElement(Redirect, { to: state.redirect });
-    }
-    return createElement(state.Component, state.props);
+    return createElement(RoutePage);
   });
 }
